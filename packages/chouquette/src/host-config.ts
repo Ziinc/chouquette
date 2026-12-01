@@ -13,6 +13,8 @@ export type Instance = {
   parent: Parent | null;
   id: string;
   root: RootContainer;
+  /** What a document's <head> holds: kept for React, never sent. */
+  offWire?: true;
 };
 export type TextInstance = { text: string; parent: Parent | null };
 type Child = Instance | TextInstance;
@@ -40,12 +42,16 @@ const isContainer = (p: Parent): p is Container => "kind" in p;
 const rootOf = (c: Container) => (c.kind === "rows" ? c.root : c);
 
 const isText = (n: Child | undefined): n is TextInstance => !!n && "text" in n;
+const sent = (n: Child) => isText(n) || !n.offWire;
+/** The children the wire has: all but those never sent. */
+const onWire = (children: Child[]) => children.filter(sent);
 
 /**
  * Where `child` is among `parent`'s children on the wire: a run of adjacent
  * text is one string there, as baguette's trees have it.
  */
-function slot(children: Child[], child: Child): number {
+function slot(all: Child[], child: Child): number {
+  const children = onWire(all);
   let at = -1;
   for (let i = 0; i < children.length; i++) {
     if (!(isText(children[i]) && isText(children[i - 1]))) at++;
@@ -55,7 +61,8 @@ function slot(children: Child[], child: Child): number {
 }
 
 /** The text of the run `child` is in. */
-function runText(children: Child[], child: Child): string {
+function runText(all: Child[], child: Child): string {
+  const children = onWire(all);
   let i = children.indexOf(child);
   while (isText(children[i - 1])) i--;
   let text = "";
@@ -64,7 +71,8 @@ function runText(children: Child[], child: Child): string {
 }
 
 /** Children as the wire has them, adjacent text joined. */
-export function serializeChildren(children: Child[]): Node[] {
+export function serializeChildren(all: Child[]): Node[] {
+  const children = onWire(all);
   const out: Node[] = [];
   children.forEach((child, i) => {
     if (!isText(child)) out.push(serialize(child));
@@ -74,15 +82,16 @@ export function serializeChildren(children: Child[]): Node[] {
   return out;
 }
 
-/** The container `node` is in, and its path there on the wire; null if detached. */
+/** The container `node` is in, and its path there on the wire; null if detached or never sent. */
 function locate(node: Child): { container: Container; at: number[] } | null {
   const at: number[] = [];
   for (let n: Child = node; ; ) {
+    if (!sent(n)) return null;
     const p: Parent | null = n.parent;
     if (!p) return null;
     if (isContainer(p)) {
       // Several root elements sit in a wrapping div.
-      if (p.kind === "root" && p.children.length > 1) at.unshift(slot(p.children, n));
+      if (p.kind === "root" && onWire(p.children).length > 1) at.unshift(slot(p.children, n));
       return { container: p, at };
     }
     at.unshift(slot(p.children, n));
@@ -97,8 +106,9 @@ function record(container: Container, op: Op) {
 
 /** A window's tree on the wire: its element, or several wrapped in a div. */
 export function rootNode(container: RootContainer): Node {
-  if (container.children.length === 0) return null;
-  if (container.children.length === 1) return serialize(container.children[0]);
+  const children = onWire(container.children);
+  if (children.length === 0) return null;
+  if (children.length === 1) return serialize(children[0]);
   return { t: "div", a: {}, c: serializeChildren(container.children) };
 }
 
@@ -113,31 +123,40 @@ function replaceParent(parent: Instance) {
   if (where) record(where.container, { op: "replace", at: where.at, node: serialize(parent) });
 }
 
-/** Whether inserting or removing `child` at `index` joins or splits a run of text. */
-const touchesText = (children: Child[], child: Child, index: number) =>
-  isText(child) || (isText(children[index - 1]) && isText(children[index + 1]));
+/** Whether inserting or removing `child` joins or splits a run of text on the wire. */
+function touchesText(all: Child[], child: Child) {
+  const children = onWire(all);
+  const index = children.indexOf(child);
+  return isText(child) || (isText(children[index - 1]) && isText(children[index + 1]));
+}
 
 function insert(parent: Parent, child: Child, index: number) {
   parent.children.splice(index, 0, child);
   child.parent = parent;
+  if (!sent(child)) return;
   if (isContainer(parent)) {
     record(parent, { op: "replace", at: [], node: parent.kind === "root" ? rootNode(parent) : serialize(child) });
     return;
   }
-  if (touchesText(parent.children, child, index)) return replaceParent(parent);
+  if (touchesText(parent.children, child)) return replaceParent(parent);
   const where = locate(parent);
   if (where) record(where.container, { op: "splice", at: where.at, start: slot(parent.children, child), delete: 0, c: [serialize(child)] });
 }
 
 function remove(parent: Parent, child: Child) {
   const index = parent.children.indexOf(child);
+  if (!sent(child)) {
+    parent.children.splice(index, 1);
+    child.parent = null;
+    return;
+  }
   if (isContainer(parent)) {
     parent.children.splice(index, 1);
     child.parent = null;
     record(parent, { op: "replace", at: [], node: parent.kind === "root" ? rootNode(parent) : null });
     return;
   }
-  const touches = touchesText(parent.children, child, index);
+  const touches = touchesText(parent.children, child);
   const start = slot(parent.children, child);
   parent.children.splice(index, 1);
   child.parent = null;
@@ -172,11 +191,12 @@ export function coalesce(ops: Op[]): Op[] {
 }
 
 // A whole document, as Next.js's root layout renders it: <html> and <body>
-// are boxes, and what <head> holds is not drawn.
+// are boxes, and what <head> holds (React hoists title, meta and link there)
+// is not sent: GPUI draws none of it.
 const documentTags: Record<string, string> = { html: "div", body: "div" };
-const hiddenTags = new Set(["head", "title", "meta", "link", "script", "style", "noscript", "base", "template"]);
+const unsentTags = new Set(["head", "title", "meta", "link", "script", "style", "noscript", "base", "template"]);
 const attrsOf = (tag: string, props: Record<string, unknown>, id: string) =>
-  hiddenTags.has(tag) ? { class: "hidden" } : toAttrs(documentTags[tag] ?? tag, props, id);
+  unsentTags.has(tag) ? {} : toAttrs(documentTags[tag] ?? tag, props, id);
 
 let priority: number = NoEventPriority;
 export const setPriority = (p: number) => (priority = p);
@@ -203,8 +223,9 @@ export const reconciler = Reconciler({
   createInstance(tag: string, props: Record<string, unknown>, container: Container): Instance {
     const root = rootOf(container);
     const id = `h${root.nextId++}`;
-    const type = hiddenTags.has(tag) ? "div" : (documentTags[tag] ?? tag);
+    const type = documentTags[tag] ?? tag;
     const inst: Instance = { type, props, attrs: attrsOf(tag, props, id), children: [], parent: null, id, root };
+    if (unsentTags.has(tag)) inst.offWire = true;
     root.handlers.set(id, inst);
     return inst;
   },

@@ -11,7 +11,8 @@ type Tree = { tag: string; cls?: string; title?: string; keyed: boolean; childre
 
 const tree: fc.Arbitrary<Tree> = fc.letrec<{ tree: Tree }>(tie => ({
   tree: fc.record({
-    tag: fc.constantFrom("div", "p", "ul", "li", "text"),
+    // head and title: in the tree, never sent; their siblings' paths skip them.
+    tag: fc.constantFrom("div", "p", "ul", "li", "text", "head", "title"),
     cls: fc.option(fc.constantFrom("a", "b", "p-2"), { nil: undefined }),
     title: fc.option(fc.constantFrom("x", "y"), { nil: undefined }),
     keyed: fc.boolean(),

@@ -18,7 +18,7 @@ test("hydrateRoot renders into window 0, whatever the container", () => {
   expect(frames[0].root).toEqual({ t: "p", a: {}, c: ["hi"] });
 });
 
-test("a document renders: html and body as divs, head hidden", () => {
+test("a document renders: html and body as divs, and what head holds is not sent", () => {
   host();
   hydrateRoot(
     {} as never,
@@ -33,11 +33,35 @@ test("a document renders: html and body as divs, head hidden", () => {
   expect(frames[0].root).toEqual({
     t: "div",
     a: { lang: "en", class: "h-full" },
-    c: [
-      { t: "div", a: { class: "hidden" }, c: [{ t: "div", a: { class: "hidden" }, c: ["Home"] }, { t: "div", a: { class: "hidden" }, c: [] }] },
-      { t: "div", a: { class: "flex" }, c: ["hi"] },
-    ],
+    c: [{ t: "div", a: { class: "flex" }, c: ["hi"] }],
   });
+});
+
+test("changes in head send nothing; changes beside it have its siblings' paths", async () => {
+  host();
+  let setTitle!: (t: string) => void;
+  let setBody!: (t: string) => void;
+  function Doc() {
+    const [title, t] = useState("Home");
+    const [body, b] = useState("hi");
+    setTitle = t;
+    setBody = b;
+    return (
+      <html>
+        <body>
+          <p>before</p>
+          <title>{title}</title>
+          <p className="x">{body}</p>
+        </body>
+      </html>
+    );
+  }
+  hydrateRoot({} as never, <Doc />);
+  expect(frames[0].root.c[0].c).toEqual([{ t: "p", a: {}, c: ["before"] }, { t: "p", a: { class: "x" }, c: ["hi"] }]);
+  ReactDOM.flushSync(() => setTitle("Away"));
+  expect(frames).toHaveLength(1);
+  ReactDOM.flushSync(() => setBody("there"));
+  expect(frames.at(-1)).toEqual({ patch: [{ op: "replace", at: [0, 1, 0], node: "there" }] });
 });
 
 test("the rest of react-dom's API: flushSync, portals, resource hints, form hooks", () => {
