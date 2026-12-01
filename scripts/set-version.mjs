@@ -1,5 +1,6 @@
-// Sets the version of chouquette, @chouquette/react-dom and the hosts
-// chouquette depends on, for a release.
+// Sets the version of chouquette, @chouquette/react-dom, create-chouquette
+// (whose apps depend on that chouquette) and the hosts chouquette depends on,
+// for a release.
 //
 //   node scripts/set-version.mjs 0.2.0
 import { readFileSync, writeFileSync } from "node:fs";
@@ -20,6 +21,9 @@ export function setVersion(root, version) {
   edit("react-dom", pkg => {
     pkg.version = version;
     pkg.peerDependencies.chouquette = version;
+  });
+  edit("create-chouquette", pkg => {
+    pkg.version = version;
   });
 }
 

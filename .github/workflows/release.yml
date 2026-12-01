@@ -1,7 +1,7 @@
 name: release
 
-# A tag `v*` publishes chouquette, @chouquette/react-dom and the six desktop
-# hosts to npm, and the hosts to a GitHub release with their SHA-256s, with
+# A tag `v*` publishes chouquette, @chouquette/react-dom, create-chouquette
+# and the six desktop hosts to npm, and the hosts to a GitHub release with their SHA-256s, with
 # the counter's store builds beside them. A manual run does everything but
 # publish, as a dry run. Nothing is signed: an app's author signs its builds
 # through Tauri.
@@ -212,6 +212,7 @@ jobs:
           for host in host-*/; do chmod +x "$host"bin/*; npm publish "./$host" --access public --provenance; done
           npm publish ./packages/react-dom --access public --provenance
           npm publish ./packages/chouquette --access public --provenance
+          npm publish ./packages/create-chouquette --access public --provenance
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
