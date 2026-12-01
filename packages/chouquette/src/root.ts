@@ -4,7 +4,7 @@ import { type Binding, type RootApi, RootContext } from "./context";
 import { syntheticEvent } from "./events";
 import { getHost, type Transport } from "./host";
 import { type RootContainer, type RowsContainer, getPriority, reconciler, rootNode as wireRoot, serialize, setPriority } from "./host-config";
-import type { Appearance } from "./platform";
+import { type Appearance, callOn } from "./platform";
 import { handlersFor } from "./props";
 import type { HostEvent, Node } from "./wire";
 
@@ -148,16 +148,36 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
     const inst = event.event ? container.handlers.get(event.event) : undefined;
     if (!inst) return;
     const calls = handlersFor(inst.type, event.type, inst.props).filter(([prop]) => typeof inst.props[prop] === "function");
-    if (calls.length)
-      discrete(() => {
-        for (const [prop, type] of calls) {
-          const handler = inst.props[prop] as (e: unknown) => void;
-          if (type === "rows") handler(event);
-          else if (type === "action") handler(syntheticEvent("submit", event).formData);
-          else handler(syntheticEvent(type, event));
+    const link = inst.type === "a" && event.type === "click" && typeof inst.props.href === "string";
+    if (!calls.length && !link) return;
+    discrete(() => {
+      let prevented = false;
+      for (const [prop, type] of calls) {
+        const handler = inst.props[prop] as (e: unknown) => void;
+        if (type === "rows") handler(event);
+        else if (type === "action") handler(syntheticEvent("submit", event, inst).formData);
+        else {
+          const e = syntheticEvent(type, event, inst);
+          handler(e);
+          prevented ||= e.defaultPrevented;
         }
-      });
+      }
+      if (link && !prevented) follow(inst.props.href as string);
+    });
   });
+
+  /**
+   * A link's default action: a URL with a scheme (https:, mailto:) opens in
+   * the system's app for it; an app path goes to Next's router, where the
+   * app has one.
+   */
+  function follow(href: string) {
+    if (/^[a-z][a-z\d+.-]*:/i.test(href)) {
+      void callOn(transport, "app.open_url", { url: href }).catch(error => console.error("chouquette: opening", href, error));
+      return;
+    }
+    (globalThis as { next?: { router?: { push(href: string): void } } }).next?.router?.push(href);
+  }
 
   const render = (children: ReactNode) =>
     flush(() => reconciler.updateContainerSync(createElement(RootContext.Provider, { value: api }, children), fiberRoot, null, null));

@@ -24,11 +24,23 @@ export class FormValues {
   }
 }
 
+/** The element an event is on, as far as handlers read it (next/link does). */
+export type EventTarget = {
+  name?: string;
+  value?: string;
+  checked?: boolean;
+  nodeName: string;
+  tagName: string;
+  getAttribute(name: string): string | null;
+  hasAttribute(name: string): boolean;
+};
+
 export type HostSyntheticEvent = {
   type: string;
   values: Record<string, unknown>;
-  target: { name?: string; value?: string; checked?: boolean };
-  currentTarget: HostSyntheticEvent["target"];
+  target: EventTarget;
+  currentTarget: EventTarget;
+  defaultPrevented: boolean;
   preventDefault(): void;
   stopPropagation(): void;
   formData?: FormValues;
@@ -44,11 +56,27 @@ export type HostSyntheticEvent = {
 
 type Raw = HostEvent & { dx?: number; dy?: number };
 
-/** The event a handler of `type` gets for the host's `event`. */
-export function syntheticEvent(type: string, event: Raw): HostSyntheticEvent {
+const attribute = (props: Record<string, unknown>, name: string) => {
+  const v = props[name];
+  return typeof v === "string" || typeof v === "number" ? String(v) : v === true ? "" : null;
+};
+
+/** The event a handler of `type` gets for the host's `event` on `element`. */
+export function syntheticEvent(type: string, event: Raw, element: { type: string; props: Record<string, unknown> } = { type: "div", props: {} }): HostSyntheticEvent {
   const values = event.values ?? {};
-  const target: HostSyntheticEvent["target"] = {};
-  const e: HostSyntheticEvent = { type, values, target, currentTarget: target, preventDefault() {}, stopPropagation() {} };
+  const target: EventTarget = {
+    nodeName: element.type.toUpperCase(),
+    tagName: element.type.toUpperCase(),
+    getAttribute: name => attribute(element.props, name),
+    hasAttribute: name => attribute(element.props, name) !== null,
+  };
+  const e: HostSyntheticEvent = {
+    type, values, target, currentTarget: target, defaultPrevented: false,
+    preventDefault() {
+      e.defaultPrevented = true;
+    },
+    stopPropagation() {},
+  };
   if (type === "change" && event.type === "click") {
     target.checked = Boolean(values.checked);
   } else if (type === "change") {

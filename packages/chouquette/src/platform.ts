@@ -27,7 +27,11 @@ function state(host: Transport): State {
 
 /** Calls the platform: `name` with `args`; resolves with the host's result. */
 export function call<T = unknown>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-  const host = getHost();
+  return callOn<T>(getHost(), name, args);
+}
+
+/** `call`, on a given transport (a root's own). */
+export function callOn<T = unknown>(host: Transport, name: string, args: Record<string, unknown> = {}): Promise<T> {
   const s = state(host);
   const ref = s.next++;
   return new Promise<T>((resolve, reject) => {
