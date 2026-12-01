@@ -51,8 +51,10 @@ if [ "${UNTIL:-}" = frame ]; then
   sleep 5
   sync_log
   xcrun simctl io "$device" screenshot "$out/frame.png" >/dev/null
-  # Style warnings aside, a line from chouquette is an error.
-  if grep -E 'chouquette: |Uncaught' "$log" | grep -v 'chouquette: style '; then fail "errors after the first frame"; fi
+  # Style warnings aside, a line from chouquette is an error; so is a panic,
+  # and an app no longer running.
+  if grep -E 'chouquette: |Uncaught|panicked at' "$log" | grep -v 'chouquette: style '; then fail "errors after the first frame"; fi
+  xcrun simctl spawn "$device" launchctl list | grep -q "$bundle" || fail "$bundle is no longer running"
   echo "PASS: $bundle renders on iOS"
   exit 0
 fi

@@ -40,8 +40,10 @@ wait_for 'levain: first frame' 120
 if [ "${UNTIL:-}" = frame ]; then
   sleep 5
   adb exec-out screencap -p >"$OUT/frame.png"
-  # Style warnings aside, a line from chouquette is an error.
-  if grep -E 'chouquette: |Uncaught' "$OUT/logcat.txt" | grep -v 'chouquette: style '; then echo "FAIL: errors after the first frame"; exit 1; fi
+  # Style warnings aside, a line from chouquette is an error; so is a panic
+  # or crash, and an app no longer running.
+  if grep -E 'chouquette: |Uncaught|panicked at|FATAL EXCEPTION|Fatal signal' "$OUT/logcat.txt" | grep -v 'chouquette: style '; then echo "FAIL: errors after the first frame"; exit 1; fi
+  adb shell pidof "$PKG" >/dev/null || { echo "FAIL: $PKG is no longer running"; exit 1; }
   echo "PASS: $PKG renders on Android"
   exit 0
 fi
