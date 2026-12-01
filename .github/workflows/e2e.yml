@@ -8,6 +8,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# On a pull request, a newer push supersedes a run in progress; main runs each.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
   # levain-pack, at the levain revision native/Cargo.toml pins.
