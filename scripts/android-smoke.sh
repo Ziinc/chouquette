@@ -3,6 +3,9 @@
 # frame, taps Increment where the host logged it and waits for the count.
 #
 #   scripts/android-smoke.sh counter.apk [OUT_DIR]
+#
+# With UNTIL=frame (and PKG), any app: its first frame, with no error from
+# chouquette, then a screenshot.
 set -euo pipefail
 
 APK=$1
@@ -34,6 +37,14 @@ wait_for() {
 
 wait_for 'levain: app at' 120
 wait_for 'levain: first frame' 120
+if [ "${UNTIL:-}" = frame ]; then
+  sleep 5
+  adb exec-out screencap -p >"$OUT/frame.png"
+  # Style warnings aside, a line from chouquette is an error.
+  if grep -E 'chouquette: |Uncaught' "$OUT/logcat.txt" | grep -v 'chouquette: style '; then echo "FAIL: errors after the first frame"; exit 1; fi
+  echo "PASS: $PKG renders on Android"
+  exit 0
+fi
 wait_for 'counter: count=0' 60
 wait_for 'levain: bounds Increment [0-9]+ [0-9]+' 60
 at=$(grep -Eo 'levain: bounds Increment [0-9]+ [0-9]+' "$OUT/logcat.txt" | tail -1 | cut -d' ' -f4-)

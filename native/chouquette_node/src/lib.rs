@@ -16,24 +16,98 @@ pub struct NodeJs;
 
 impl Runtime for NodeJs {
     fn locate(&self, paths: &AppPaths) -> Result<App, String> {
-        let mut dirs: Vec<PathBuf> = std::env::var_os("CHOUQUETTE_APP")
-            .map(PathBuf::from)
-            .into_iter()
-            .collect();
-        dirs.extend(paths.resources.iter().map(|r| r.join("app")));
-        dirs.extend(
-            paths
-                .exe
-                .iter()
-                .filter_map(|e| e.parent())
-                .map(|d| d.join("app")),
-        );
-        locate_in(&dirs)
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let unpacked = match &paths.data {
+            Some(data) => {
+                let _ = DATA.set(data.clone());
+                Some(levain::mobile::unpack(data, |_| Ok(()))?)
+            }
+            None => None,
+        };
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let unpacked = None;
+        locate_in(&candidates_with(paths, unpacked))
     }
 
     fn start(&self, app: App, api: &'static HostApi) -> Result<(), String> {
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        if let Some(data) = DATA.get() {
+            prepare_phone(data, &app.root)?;
+        }
         start(&app.root.join("app.js"), api)
     }
+}
+
+/// A phone's app data directory, from `locate` for `start`.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where an app may be, in order: `CHOUQUETTE_APP`, the app unpacked from
+/// the host library on a phone, then `app/` in the bundle's resources and
+/// next to the executable.
+fn candidates_with(paths: &AppPaths, unpacked: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut dirs: Vec<PathBuf> = std::env::var_os("CHOUQUETTE_APP")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    dirs.extend(unpacked);
+    dirs.extend(paths.resources.iter().map(|r| r.join("app")));
+    dirs.extend(
+        paths
+            .exe
+            .iter()
+            .filter_map(|e| e.parent())
+            .map(|d| d.join("app")),
+    );
+    dirs
+}
+
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "ios", test)),
+    allow(dead_code)
+)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phone {
+    Android,
+    Ios,
+}
+
+/// What Node needs from the environment on a phone, where no shell sets it
+/// up: Android has no `TMPDIR` (and no `/tmp`) nor a usable `HOME`; both get
+/// a compile cache, keyed by relative paths as iOS's container path changes.
+#[cfg_attr(
+    not(any(target_os = "android", target_os = "ios", test)),
+    allow(dead_code)
+)]
+fn phone_env(data: &Path, phone: Phone) -> Vec<(&'static str, std::ffi::OsString)> {
+    let mut env = Vec::new();
+    if phone == Phone::Android {
+        env.push(("TMPDIR", data.join("tmp").into()));
+        env.push(("HOME", data.into()));
+    }
+    env.push(("NODE_COMPILE_CACHE", data.join("node-compile-cache").into()));
+    env.push(("NODE_COMPILE_CACHE_PORTABLE", "1".into()));
+    env
+}
+
+/// Sets Node's environment and working directory before it starts: Node
+/// reads both once, and an Android app's working directory is `/`.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn prepare_phone(data: &Path, root: &Path) -> Result<(), String> {
+    let phone = if cfg!(target_os = "android") {
+        Phone::Android
+    } else {
+        Phone::Ios
+    };
+    for (name, value) in phone_env(data, phone) {
+        if name != "NODE_COMPILE_CACHE_PORTABLE" {
+            std::fs::create_dir_all(&value).map_err(|e| format!("{name}: {e}"))?;
+        }
+        // SAFETY: set before Node starts, which reads them once; nothing
+        // else in the host reads these variables.
+        unsafe { std::env::set_var(name, value) };
+    }
+    std::env::set_current_dir(root).map_err(|e| format!("{}: {e}", root.display()))
 }
 
 /// Runs the app at `entry` on a new thread, wired to `api`.
@@ -81,4 +155,43 @@ pub fn locate_in(dirs: &[PathBuf]) -> Result<App, String> {
         window: WindowConfig::from_app_json(&json),
         cli: levain::cli_from_app_json(&json),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn android_gives_node_a_home_a_tmpdir_and_a_compile_cache() {
+        let data = Path::new("/data/user/0/com.example.app");
+        let env = phone_env(data, Phone::Android);
+        let get = |k: &str| env.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+        assert_eq!(get("TMPDIR"), Some(data.join("tmp").into()));
+        assert_eq!(get("HOME"), Some(data.into()));
+        assert_eq!(
+            get("NODE_COMPILE_CACHE"),
+            Some(data.join("node-compile-cache").into())
+        );
+        assert_eq!(get("NODE_COMPILE_CACHE_PORTABLE"), Some("1".into()));
+    }
+
+    #[test]
+    fn ios_keeps_the_tmpdir_and_home_it_sets() {
+        let env = phone_env(Path::new("/c/Library"), Phone::Ios);
+        let names: Vec<&str> = env.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, ["NODE_COMPILE_CACHE", "NODE_COMPILE_CACHE_PORTABLE"]);
+    }
+
+    #[test]
+    fn locates_an_app_unpacked_on_a_phone_after_chouquette_app() {
+        let unpacked = tempfile::tempdir().unwrap();
+        std::fs::write(unpacked.path().join("app.js"), "").unwrap();
+        let paths = AppPaths {
+            exe: None,
+            resources: None,
+            data: None,
+        };
+        let dirs = candidates_with(&paths, Some(unpacked.path().to_owned()));
+        assert_eq!(locate_in(&dirs).unwrap().root, unpacked.path());
+    }
 }
