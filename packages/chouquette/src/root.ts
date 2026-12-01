@@ -107,8 +107,22 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
     if (flushing) errors.push(error);
     else console.error("chouquette: uncaught error in a render:", error);
   };
+  // In development an uncaught error also shows on screen, where React has
+  // just emptied the window: after this commit, or this flush if in one.
+  let crash: unknown;
+  const onUncaught = (error: unknown) => {
+    onError(error);
+    if (process.env.NODE_ENV === "production") return;
+    crash = error;
+    if (!flushing) queueMicrotask(showCrash);
+  };
+  const showCrash = () => {
+    if (crash === undefined) return;
+    send({ root: errorNode(crash) });
+    crash = undefined;
+  };
   const fiberRoot = reconciler.createContainer(
-    container, ConcurrentRoot, null, false, null, "", onError, onError, onError, () => {}, null,
+    container, ConcurrentRoot, null, false, null, "", onUncaught, onError, onError, () => {}, null,
   );
 
   const flush = (fn: () => void) => {
@@ -121,6 +135,7 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
     }
     // A binding added or removed without a commit, or a theme change.
     if (sent && (full || JSON.stringify(keymap()) !== keymapSent)) frame();
+    showCrash();
     if (errors.length) throw errors.splice(0)[0];
   };
 
@@ -194,4 +209,26 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
     flush(() => reconciler.updateContainerSync(createElement(RootContext.Provider, { value: api }, children), fiberRoot, null, null));
 
   return { render, unmount: () => flush(() => reconciler.updateContainerSync(null, fiberRoot, null, null)) };
+}
+
+/**
+ * React Native's red box, as a window's tree: the error, the top of its
+ * stack, and how to carry on.
+ */
+function errorNode(error: unknown): Node {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  // V8's stack starts with the message; QuickJS's with the first frame.
+  const stack = error instanceof Error && error.stack
+    ? error.stack.split("\n").map(l => l.trim()).filter(l => l.startsWith("at ")).slice(0, 12)
+    : [];
+  const line = (text: string, cls: string): Node => ({ t: "text", a: { class: cls }, c: [text] });
+  return {
+    t: "div",
+    a: { class: "size-full flex-col gap-2 p-6 overflow-y-auto bg-[#b91c1c] text-[#ffffff]", role: "alert" },
+    c: [
+      line(message, "text-lg font-bold"),
+      ...stack.map(l => line(l, "text-xs")),
+      line("Fix the error and save: chouquette dev reloads the app.", "text-sm pt-4"),
+    ],
+  };
 }
