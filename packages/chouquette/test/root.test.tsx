@@ -47,3 +47,19 @@ test("an error in a render outside an event is reported, not lost", async () => 
     spy.mockRestore();
   }
 });
+
+test("render: an app in its first window, through the app's host", async () => {
+  const { render } = await import("chouquette");
+  const { setHost } = await import("../src/host");
+  const sent: [number, unknown][] = [];
+  setHost({ send: (w, json) => void sent.push([w, JSON.parse(json)]), onEvent() {}, call() {} });
+  try {
+    render(<p className="bg-primary">hi</p>, { theme: { primary: "#2563eb" } });
+    expect(sent[0][0]).toBe(0);
+    expect(sent[0][1]).toMatchObject({ root: { t: "p", a: { class: "bg-primary" }, c: ["hi"] }, theme: expect.anything() });
+    render(<p>two</p>, { window: 2 });
+    expect(sent.at(-1)![0]).toBe(2);
+  } finally {
+    setHost(undefined);
+  }
+});

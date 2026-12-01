@@ -28,6 +28,17 @@ function checkComponents(transport: Transport) {
     console.error("chouquette: the host's native component sets differ from the app's; rebuild against this host");
 }
 
+/**
+ * Renders an app: `render(<App />)` draws it in the app's first window;
+ * `theme` defines its colour tokens. `createRoot` is for other windows.
+ */
+export function render(ui: ReactNode, { window = 0, theme }: { window?: number; theme?: Theme } = {}): Root {
+  const root = createRoot({ window, theme });
+  root.render(ui);
+  return root;
+}
+
+/** A root in `window`: what `render` uses, for apps with several windows. */
 export function createRoot({ window, theme }: RootOptions, transport: Transport = getHost()): Root {
   checkComponents(transport);
   let sent = false;
