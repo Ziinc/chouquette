@@ -98,3 +98,32 @@ export const cli = {
   /** The parsed command line, for an app whose chouquette.json declares a `cli`. */
   matches: () => call<CliMatches>("cli.matches"),
 };
+
+export type OS = "linux" | "macos" | "windows" | "ios" | "android";
+
+/** The OS the host sets; headless (in tests), this machine's. */
+function currentOS(): OS {
+  const set = (globalThis as { __chouquette_platform?: OS }).__chouquette_platform;
+  if (set) return set;
+  const node = (globalThis as { process?: { platform?: string } }).process?.platform ?? "linux";
+  return (({ darwin: "macos", win32: "windows" }) as Record<string, OS>)[node] ?? (node as OS);
+}
+
+/** The OS the app runs on, as React Native's Platform has it. */
+export const Platform = {
+  get OS(): OS {
+    return currentOS();
+  },
+  /** Whether the app runs on a phone (iOS or Android). */
+  get isPhone(): boolean {
+    const os = currentOS();
+    return os === "ios" || os === "android";
+  },
+  /** The value for this OS, else for a phone or desktop, else `default`. */
+  select<T>(values: Partial<Record<OS | "phone" | "desktop" | "default", T>>): T | undefined {
+    const os = currentOS();
+    if (os in values) return values[os];
+    const kind = os === "ios" || os === "android" ? "phone" : "desktop";
+    return kind in values ? values[kind] : values.default;
+  },
+};

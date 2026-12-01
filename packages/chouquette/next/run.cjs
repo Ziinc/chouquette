@@ -82,6 +82,8 @@ async function run({ dir, host = globalThis.__chouquette_host, url = "/" } = {})
     },
   });
   window.__chouquette_host = host;
+  // Platform.OS, from the runtime (the window has no `process`).
+  window.__chouquette_platform = globalThis.__chouquette_platform;
 
   const page = await dispatch(url, { headers: { accept: "text/html" } });
   window.document.write(page.payload);

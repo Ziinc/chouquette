@@ -9,6 +9,23 @@
 #include "node.h"
 #include "uv.h"
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
+// Platform.OS, as Rust's std::env::consts::OS names it.
+#if defined(__ANDROID__)
+#define CQ_OS "android"
+#elif defined(__APPLE__) && TARGET_OS_IOS
+#define CQ_OS "ios"
+#elif defined(__APPLE__)
+#define CQ_OS "macos"
+#elif defined(_WIN32)
+#define CQ_OS "windows"
+#else
+#define CQ_OS "linux"
+#endif
+
 extern "C" {
 typedef void (*cq_render_fn)(void* ctx, uint32_t window, const char* json, size_t len);
 typedef void (*cq_bytes_fn)(void* ctx, const char* json, size_t len);
@@ -96,6 +113,7 @@ void Binding(Local<Object> exports, Local<Value>, Local<Context> context, void* 
   set("call", Call);
   set("checkComponents", CheckComponents);
   set("setDispatch", SetDispatch);
+  exports->Set(context, String::NewFromUtf8(isolate, "platform").ToLocalChecked(), String::NewFromUtf8(isolate, CQ_OS).ToLocalChecked()).Check();
 }
 
 // The host's events, on the loop's thread: each goes to the JS dispatcher
@@ -126,6 +144,7 @@ void Drain(uv_async_t* handle) {
 // Sets up the host object apps render through, then runs the app.
 const char* kBootstrap = R"JS(
 const binding = process._linkedBinding("chouquette");
+globalThis.__chouquette_platform = binding.platform;
 const listeners = [];
 globalThis.__chouquette_host = {
   send: (window, json) => binding.render(window, json),

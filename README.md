@@ -40,7 +40,7 @@ npm test        # its headless tests
 - **Events:** `onClick`, `onChange`, forms with `action={formData => …}`, `onWindowKeyDown`, `onDragBy`, `onPickFile`. Links open as in a browser: a URL in the system's app, an app path in Next's router.
 - **Hooks:** `useKeymap("ctrl-k", fn)`, `useAppearance()`.
 - **Long lists:** `<List rows={10_000} renderRow={i => …} />` renders only what is on screen.
-- **Platform:** `clipboard`, `windows` (open, close, title, bounds), `menu.set`, `app` (appearance, open URL, exit) and `cli`, all async. `createRoot({ window })` renders into another window.
+- **Platform:** `Platform.OS` and `Platform.select({ ios, android, phone, desktop, default })`, as in React Native; `clipboard`, `windows` (open, close, title, bounds), `menu.set` (desktop; nothing on phones), `app` (appearance, open URL, exit) and `cli`, all async. `createRoot({ window })` renders into another window.
 
 ## Testing
 

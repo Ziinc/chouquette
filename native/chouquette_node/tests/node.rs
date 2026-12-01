@@ -80,6 +80,14 @@ fn host_events_reach_listeners_with_node_apis_at_hand() {
 }
 
 #[test]
+fn the_app_knows_its_os() {
+    let (host, node, thread, _dir) = start("__chouquette_host.send(0, __chouquette_platform)");
+    assert_eq!(renders(host, 1), [(0, std::env::consts::OS.into())]);
+    node.stop();
+    assert_eq!(thread.join().unwrap(), Ok(()));
+}
+
+#[test]
 fn an_app_that_throws_reports_it() {
     let (_host, _node, thread, _dir) = start("throw new Error('boom at startup')");
     let error = thread.join().unwrap().unwrap_err();

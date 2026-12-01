@@ -85,6 +85,11 @@ impl Engine {
                     .catch(&ctx)
                     .map_err(|e| e.to_string())?;
             }
+            // Platform.OS: linux, macos, windows, ios or android.
+            globals
+                .set("__chouquette_platform", std::env::consts::OS)
+                .catch(&ctx)
+                .map_err(|e| e.to_string())?;
             ctx.eval::<(), _>(PRELUDE)
                 .catch(&ctx)
                 .map_err(|e| format!("prelude: {e}"))?;
@@ -245,6 +250,16 @@ mod tests {
     use crate::fake_host::FakeHost;
 
     const NOW: Option<Duration> = Some(Duration::ZERO);
+
+    #[test]
+    fn the_app_knows_its_os() {
+        let (api, host) = FakeHost::api();
+        let mut engine = Engine::new(api).unwrap();
+        engine
+            .eval("__chouquette_host.send(0, __chouquette_platform)")
+            .unwrap();
+        assert_eq!(host.take(), [(0, std::env::consts::OS.into())]);
+    }
 
     #[test]
     fn send_renders_through_the_host_api() {
