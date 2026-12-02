@@ -98,6 +98,7 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
       if (!rows) lists.set(id, (rows = { kind: "rows", id, start: 0, children: [], root: container }));
       return rows;
     },
+    discrete: fn => discrete(fn),
   };
 
   let flushing = 0;

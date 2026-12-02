@@ -1,7 +1,7 @@
 // Conformance with levain's calls.json (the requests chouquette makes) and
 // the reply events in events.json (how their promises settle).
 import { afterEach, expect, test } from "vitest";
-import { app, cli, clipboard, menu, windows } from "../src/platform";
+import { app, cli, clipboard, dialog, haptics, location, menu, notification, shortcut, tray, updates, windows } from "../src/platform";
 import { setHost } from "../src/host";
 import type { HostEvent } from "../src/wire";
 import calls from "./fixtures/calls.json";
@@ -33,6 +33,42 @@ const requests: Record<string, () => Promise<unknown>> = {
   "cli.matches": () => cli.matches(),
   "app.exit with a code": () => app.exit(2),
   "app.exit without a code": () => app.exit(),
+  "window.minimize": () => windows.minimize(0),
+  "window.maximize": () => windows.maximize(0),
+  "window.unmaximize": () => windows.unmaximize(0),
+  "window.focus": () => windows.focus(1),
+  "window.set_fullscreen": () => windows.setFullscreen(0),
+  "window.set_always_on_top": () => windows.setAlwaysOnTop(0, false),
+  "window.set_min_size": () => windows.setMinSize(0, { width: 320, height: 240 }),
+  "window.prevent_close": () => windows.preventClose(0),
+  "app.paths": () => app.paths(),
+  "app.info": () => app.info(),
+  "app.restart": () => app.restart(),
+  "dialog.message": () => dialog.message("All jobs saved.", { title: "Saved", kind: "info" }),
+  "dialog.confirm": () => dialog.confirm("Delete 3 jobs?", { title: "Delete", kind: "warning", ok: "Delete", cancel: "Keep" }),
+  "dialog.open, several images": () =>
+    dialog.open({ title: "Add photos", multiple: true, filters: [{ name: "Images", extensions: ["png", "jpg"] }] }),
+  "dialog.open, a folder": () => dialog.open({ title: "Choose a folder", directory: true, defaultPath: "/home/ana" }),
+  "dialog.save": () =>
+    dialog.save({ title: "Export", defaultName: "jobs.csv", defaultPath: "/home/ana", filters: [{ name: "CSV", extensions: ["csv"] }] }),
+  "notification.send": () => notification.send("Export done", { body: "3 jobs written to jobs.csv" }),
+  "notification.permission": () => notification.permission(),
+  "notification.request_permission": () => notification.requestPermission(),
+  "menu.popup": () =>
+    menu.popup(0, [{ id: "copy", label: "Copy", keys: "secondary-c" }, { separator: true }, { id: "delete", label: "Delete" }]),
+  "tray.set": () => tray.set({ icon: "/opt/jobs/tray.png", tooltip: "Jobs", items: [{ id: "show", label: "Show" }, { id: "quit", label: "Quit" }] }),
+  "tray.remove": () => tray.remove(),
+  "shortcut.register": () => shortcut.register("secondary-shift-k", () => {}),
+  "shortcut.unregister": () => shortcut.unregister("secondary-shift-k"),
+  "haptics.vibrate": () => haptics.vibrate(120),
+  "haptics.impact": () => haptics.impact("light"),
+  "haptics.notification": () => haptics.notification("error"),
+  "haptics.selection": () => haptics.selection(),
+  "location.current": () => location.current({ highAccuracy: true }),
+  "location.permission": () => location.permission(),
+  "location.request_permission": () => location.requestPermission(),
+  "update.check": () => updates.check(),
+  "update.install": () => updates.install(),
 };
 
 const valid = calls.filter(c => !("reply" in c));

@@ -35,12 +35,13 @@ npm test        # its headless tests
 
 ## Writing an app
 
-- **Elements:** `div`, `span`, `p`, `h1`–`h6`, `button`, `a`, `input`, `form`, `ul`/`ol`/`li`, the sectioning tags (`main`, `nav`, `section`…, drawn as boxes with their roles), `canvas` with `rect`/`circle`/`path`, plus `<text>`, `<icon name>` and gpui-kit's components (`<kit-tag>`, `<kit-progress>`…, typed from the host's manifests).
+- **Elements:** `div`, `span`, `p`, `h1`–`h6`, `button`, `a`, `input`, `form`, `ul`/`ol`/`li`, the sectioning tags (`main`, `nav`, `section`…, drawn as boxes with their roles), `canvas` with `rect`/`circle`/`path`, plus `<text>`, `<icon name>` and native components typed from the host's manifests: gpui-kit's (`<kit-tag>`, `<kit-progress>`…) and, with `"components": ["gpui-kit", "gpui-bootstrap"]` in `chouquette.json`, gpui-bootstrap's (`<bs-button>`, `<bs-card>`…). Text and inline elements (`<a>`, `<strong>`, `<code>`…) flow as one paragraph.
 - **Styling:** Tailwind classes in `className`, with theme tokens (`bg-primary`) from `render`'s `theme`, one colour or one per appearance. A `style` object works for the properties that have a class.
 - **Events:** `onClick`, `onChange`, forms with `action={formData => …}`, `onWindowKeyDown`, `onDragBy`, `onPickFile`. Links open as in a browser: a URL in the system's app, an app path in Next's router.
-- **Hooks:** `useKeymap("ctrl-k", fn)`, `useAppearance()`.
+- **Hooks:** `useKeymap("ctrl-k", fn)`, `useAppearance()`, `useWindowEvent("focus", fn)`, `useAppState()`.
 - **Long lists:** `<List rows={10_000} renderRow={i => …} />` renders only what is on screen.
-- **Platform:** `Platform.OS` and `Platform.select({ ios, android, phone, desktop, default })`, as in React Native; `clipboard`, `windows` (open, close, title, bounds), `menu.set` (desktop; nothing on phones), `app` (appearance, open URL, exit) and `cli`, all async. `createRoot({ window })` renders into another window.
+- **Platform:** `Platform.OS` and `Platform.select({ ios, android, phone, desktop, default })`, as in React Native; `clipboard`, `windows` (open, close, title, bounds), `menu` (`set`, `popup`; desktop), `app` (appearance, open URL, paths, info, deep links, restart, exit), `dialog`, `notification`, `tray`, `shortcut`, `updates`, `haptics`, `location` and `cli`, all async. `createRoot({ window })` renders into another window.
+- **Storage:** `localStorage`, kept in the app's data folder (`identifier` in `chouquette.json` names it on desktop).
 
 ## Testing
 
@@ -59,4 +60,4 @@ Wrap `next.config` in `withChouquette` from `chouquette/next`, then `chouquette 
 
 ## Status
 
-Pre-release. Not yet: images, inline text flow and the rest of Tailwind's classes in the host, touch gestures and safe areas on phones, and Electron's and React Native's wider platform APIs (tray, notifications, deep links, storage). MIT licensed.
+Pre-release. Not yet: images, touch gestures and safe areas on phones. MIT licensed.

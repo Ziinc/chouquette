@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { RootContext, type RootApi } from "./context";
-import type { Appearance } from "./platform";
+import { type AppState, type Appearance, type WindowEvent, type WindowEventName, appState, windows } from "./platform";
 
 function useRoot(): RootApi {
   const root = useContext(RootContext);
@@ -27,4 +27,22 @@ export function useKeymap(keys: string, run: () => void, { context }: { context?
 export function useAppearance(): Appearance {
   const root = useRoot();
   return useSyncExternalStore(root.subscribeAppearance, root.appearance);
+}
+
+/**
+ * Runs `handler` on this window's `event` (`resized`, `focused`,
+ * `close-requested`, `drop`…), or another window's with `window`.
+ */
+export function useWindowEvent<E extends WindowEventName>(event: E, handler: (e: WindowEvent<E>) => void, window?: number) {
+  const root = useRoot();
+  const latest = useRef(handler);
+  latest.current = handler;
+  const target = window ?? root.window;
+  useEffect(() => windows.on(target, event, e => root.discrete(() => latest.current(e))), [root, target, event]);
+}
+
+/** `active`, or `background` while a phone app is in the background. */
+export function useAppState(): AppState {
+  const root = useRoot();
+  return useSyncExternalStore(listener => appState.subscribe(() => root.discrete(listener)), appState.get);
 }

@@ -66,6 +66,6 @@ export async function buildNext({ dir, out }) {
 
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   const config = existsSync(join(dir, "chouquette.json")) ? JSON.parse(readFileSync(join(dir, "chouquette.json"), "utf8")) : {};
-  writeFileSync(join(out, "app.json"), `${JSON.stringify({ name: pkg.name, window: config.window ?? {}, runtime: "node" }, null, 2)}\n`);
+  writeFileSync(join(out, "app.json"), `${JSON.stringify({ name: pkg.name, ...(config.identifier && { identifier: config.identifier }), window: config.window ?? {}, runtime: "node" }, null, 2)}\n`);
   return { out };
 }

@@ -1,7 +1,10 @@
 //! One QuickJS context running an app, and its event loop: host events,
 //! timers and promise jobs, all on the thread that owns it.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
+use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
@@ -15,14 +18,22 @@ pub struct Engine {
     runtime: Runtime,
     context: Context,
     events: Receiver<Vec<u8>>,
+    /// localStorage's file (`set_storage`), which the natives read and write.
+    storage: Rc<RefCell<Option<PathBuf>>>,
 }
 
 impl Engine {
     /// A context wired to `api`: `__chouquette_host.send` renders, and the
     /// host's events reach `__chouquette_host.onEvent` listeners.
+    /// Keeps localStorage in `path` (`None`: nowhere, as in tests).
+    pub fn set_storage(&mut self, path: Option<PathBuf>) {
+        *self.storage.borrow_mut() = path;
+    }
+
     pub fn new(api: &'static HostApi) -> Result<Self, String> {
         let runtime = Runtime::new().map_err(|e| e.to_string())?;
         let context = Context::full(&runtime).map_err(|e| e.to_string())?;
+        let storage: Rc<RefCell<Option<PathBuf>>> = Rc::default();
         let (tx, events) = channel();
         let fetches = tx.clone();
         // The host keeps the sink for as long as the process runs.
@@ -47,6 +58,25 @@ impl Engine {
                 (api.check_components)(api.ctx, json.as_ptr(), json.len())
             });
             let log = Function::new(ctx.clone(), |line: String| levain::log_line(&line));
+            let (from, to) = (storage.clone(), storage.clone());
+            let load = Function::new(ctx.clone(), move || -> Option<String> {
+                std::fs::read_to_string(from.borrow().as_ref()?).ok()
+            });
+            let save = Function::new(ctx.clone(), move |text: String| {
+                if let Some(path) = to.borrow().as_ref()
+                    && let Err(error) = write_atomically(path, &text)
+                {
+                    levain::log_line(&format!("chouquette: localStorage: {error}"));
+                }
+            });
+            globals
+                .set("__chouquette_storage_load", load)
+                .catch(&ctx)
+                .map_err(|e| e.to_string())?;
+            globals
+                .set("__chouquette_storage_save", save)
+                .catch(&ctx)
+                .map_err(|e| e.to_string())?;
             globals
                 .set("__chouquette_render", render)
                 .catch(&ctx)
@@ -101,6 +131,7 @@ impl Engine {
             runtime,
             context,
             events,
+            storage,
         })
     }
 
@@ -244,12 +275,49 @@ extern "C" fn on_event(ctx: *mut c_void, json: *const u8, len: usize) {
     let _ = tx.send(json.to_vec());
 }
 
+/// Writes `text` to `path` through a temporary file beside it, so a crash
+/// leaves the old contents or the new, never half of them.
+fn write_atomically(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let temp = path.with_extension("json.tmp");
+    std::fs::write(&temp, text)?;
+    std::fs::rename(&temp, path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fake_host::FakeHost;
 
     const NOW: Option<Duration> = Some(Duration::ZERO);
+
+    #[test]
+    fn local_storage_is_kept_in_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app/localStorage.json");
+        let (api, host) = FakeHost::api();
+        let mut engine = Engine::new(api).unwrap();
+        engine.set_storage(Some(path.clone()));
+        engine
+            .eval(r#"__chouquette_host.storage.save('{"theme":"dark"}')"#)
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            r#"{"theme":"dark"}"#
+        );
+        engine
+            .eval("__chouquette_host.send(0, __chouquette_host.storage.load())")
+            .unwrap();
+        assert_eq!(host.take(), [(0, r#"{"theme":"dark"}"#.into())]);
+        // Without a file, nothing is kept.
+        engine.set_storage(None);
+        engine
+            .eval("__chouquette_host.send(1, String(__chouquette_host.storage.load()))")
+            .unwrap();
+        assert_eq!(host.take(), [(1, "null".into())]);
+    }
 
     #[test]
     fn the_app_knows_its_os() {

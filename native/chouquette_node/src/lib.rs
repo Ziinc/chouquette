@@ -16,12 +16,12 @@ pub struct NodeJs;
 
 impl Runtime for NodeJs {
     fn locate(&self, paths: &AppPaths) -> Result<App, String> {
+        if let Some(data) = &paths.data {
+            let _ = DATA.set(data.clone());
+        }
         #[cfg(any(target_os = "android", target_os = "ios"))]
         let unpacked = match &paths.data {
-            Some(data) => {
-                let _ = DATA.set(data.clone());
-                Some(levain::mobile::unpack(data, |_| Ok(()))?)
-            }
+            Some(data) => Some(levain::mobile::unpack(data, |_| Ok(()))?),
             None => None,
         };
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -34,13 +34,26 @@ impl Runtime for NodeJs {
         if let Some(data) = DATA.get() {
             prepare_phone(data, &app.root)?;
         }
-        start(&app.root.join("app.js"), api)
+        let storage = storage_path(&app.root, DATA.get().map(PathBuf::as_path));
+        start(&app.root.join("app.js"), storage, api)
     }
 }
 
 /// A phone's app data directory, from `locate` for `start`.
-#[cfg(any(target_os = "android", target_os = "ios"))]
 static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where `localStorage` is kept: in the phone's data folder, or the OS's
+/// data folder under the app's `identifier` (none without one).
+fn storage_path(root: &Path, data: Option<&Path>) -> Option<PathBuf> {
+    const FILE: &str = "localStorage.json";
+    if let Some(data) = data {
+        return Some(data.join(FILE));
+    }
+    let json = std::fs::read(root.join("app.json")).ok()?;
+    let app: serde_json::Value = serde_json::from_slice(&json).ok()?;
+    let id = app.get("identifier")?.as_str()?;
+    Some(dirs::data_dir()?.join(id).join(FILE))
+}
 
 /// Where an app may be, in order: `CHOUQUETTE_APP`, the app unpacked from
 /// the host library on a phone, then `app/` in the bundle's resources and
@@ -112,13 +125,13 @@ fn prepare_phone(data: &Path, root: &Path) -> Result<(), String> {
 
 /// Runs the app at `entry` on a new thread, wired to `api`.
 #[cfg(chouquette_libnode)]
-pub fn start(entry: &Path, api: &'static HostApi) -> Result<(), String> {
+pub fn start(entry: &Path, storage: Option<PathBuf>, api: &'static HostApi) -> Result<(), String> {
     let node = node::Node::new(api)?;
     let entry = entry.to_owned();
     std::thread::Builder::new()
         .name("chouquette-node".into())
         .spawn(move || {
-            if let Err(error) = node.run(&entry) {
+            if let Err(error) = node.run(&entry, storage.as_deref()) {
                 levain::log_line(&format!("chouquette: {error}"));
             }
         })
@@ -127,7 +140,11 @@ pub fn start(entry: &Path, api: &'static HostApi) -> Result<(), String> {
 }
 
 #[cfg(not(chouquette_libnode))]
-pub fn start(_entry: &Path, _api: &'static HostApi) -> Result<(), String> {
+pub fn start(
+    _entry: &Path,
+    _storage: Option<PathBuf>,
+    _api: &'static HostApi,
+) -> Result<(), String> {
     Err("this host was built without Node (CHOUQUETTE_LIBNODE)".into())
 }
 
@@ -160,6 +177,26 @@ pub fn locate_in(dirs: &[PathBuf]) -> Result<App, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_storage_lives_in_the_apps_data_folder() {
+        let app = tempfile::tempdir().unwrap();
+        let data = Path::new("/data/user/0/com.example.next");
+        assert_eq!(
+            storage_path(app.path(), Some(data)),
+            Some(data.join("localStorage.json"))
+        );
+        assert_eq!(storage_path(app.path(), None), None);
+        std::fs::write(
+            app.path().join("app.json"),
+            r#"{"identifier": "com.example.next"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            storage_path(app.path(), None),
+            dirs::data_dir().map(|d| d.join("com.example.next/localStorage.json"))
+        );
+    }
 
     #[test]
     fn android_gives_node_a_home_a_tmpdir_and_a_compile_cache() {

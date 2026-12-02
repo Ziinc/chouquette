@@ -12,7 +12,7 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  LEVAIN_REV: 53738e5a7cfcc5d6275b2b3c79c31ca81464c5c7
+  LEVAIN_REV: 8b128a5ff6f3b061614c55ce6d8ca951b2b1e1e1
 
 jobs:
   version:
@@ -74,10 +74,8 @@ jobs:
           name: host-${{ matrix.target }}
           path: host-${{ matrix.target }}
 
-  # The M4 gate: an app bundles from the packages as npm would serve them.
-  # Not yet without Rust: levain-pack bundles through Tauri's CLI, which runs
-  # `cargo metadata` and `rustc -vV` though it compiles nothing. Once
-  # levain-pack calls the bundler as a library, turn `no-rust` on.
+  # The M4 gate: an app bundles from the packages as npm would serve them,
+  # with no Rust toolchain on the machine.
   ship:
     needs: [version, hosts]
     runs-on: ubuntu-24.04
@@ -92,10 +90,10 @@ jobs:
           name: host-linux-x64
           path: host-linux-x64
       - name: No Rust here
-        if: false # see above
         run: |
           echo "PATH=$(echo "$PATH" | tr ':' '\n' | grep -v -e cargo -e rustup | paste -sd:)" >> "$GITHUB_ENV"
           sudo rm -rf /usr/local/cargo /usr/local/rustup ~/.cargo ~/.rustup
+          ! command -v cargo && ! command -v rustc
       - name: Pack chouquette as npm would serve it
         run: |
           node scripts/set-version.mjs ${{ needs.version.outputs.version }}

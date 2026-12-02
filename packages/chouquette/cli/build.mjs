@@ -62,7 +62,11 @@ export async function build({ dir, out = join(dir, "dist"), minify = false, host
     rmSync(join(out, "app.js"));
   } else rmSync(join(out, "app.qjsbc"), { force: true });
 
-  const app = { name: pkg.name, window: config.window ?? {}, ...(node && { runtime: "node" }), ...(config.cli && { cli: config.cli }) };
+  // `identifier` names the app's data folder (localStorage's) on desktop.
+  const app = {
+    name: pkg.name, ...(config.identifier && { identifier: config.identifier }), window: config.window ?? {},
+    ...(node && { runtime: "node" }), ...(config.cli && { cli: config.cli }),
+  };
   writeFileSync(join(out, "app.json"), JSON.stringify(app, null, 2) + "\n");
   return { out };
 }

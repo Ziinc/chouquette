@@ -11,7 +11,7 @@ license = "MIT"
 repository = "https://github.com/Ziinc/chouquette"
 
 [workspace.dependencies]
-levain = { git = "https://github.com/Ziinc/levain", rev = "53738e5a7cfcc5d6275b2b3c79c31ca81464c5c7" }
+levain = { git = "https://github.com/Ziinc/levain", rev = "8b128a5ff6f3b061614c55ce6d8ca951b2b1e1e1" }
 
 # As levain's own workspace: gpui-kit 0.7.3 plus the painted-text observation
 # gpui-playwright reads.

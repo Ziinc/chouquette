@@ -61,6 +61,7 @@ std::string process_error;
 
 struct Runtime {
   cq_host host;
+  std::string storage;
   uv_async_t wake;
   std::mutex lock;
   std::deque<std::string> queue;
@@ -114,6 +115,8 @@ void Binding(Local<Object> exports, Local<Value>, Local<Context> context, void* 
   set("checkComponents", CheckComponents);
   set("setDispatch", SetDispatch);
   exports->Set(context, String::NewFromUtf8(isolate, "platform").ToLocalChecked(), String::NewFromUtf8(isolate, CQ_OS).ToLocalChecked()).Check();
+  const std::string& storage = static_cast<Runtime*>(priv)->storage;
+  exports->Set(context, String::NewFromUtf8(isolate, "storage").ToLocalChecked(), String::NewFromUtf8(isolate, storage.data(), v8::NewStringType::kNormal, storage.size()).ToLocalChecked()).Check();
 }
 
 // The host's events, on the loop's thread: each goes to the JS dispatcher
@@ -152,6 +155,25 @@ globalThis.__chouquette_host = {
   checkComponents: json => binding.checkComponents(json),
   onEvent: listener => void listeners.push(listener),
 };
+// localStorage's file, written whole and swapped in so a crash can't tear it.
+if (binding.storage) {
+  const fs = require("node:fs");
+  const file = binding.storage;
+  globalThis.__chouquette_host.storage = {
+    load() {
+      try {
+        return fs.readFileSync(file, "utf8");
+      } catch {
+        return null;
+      }
+    },
+    save(text) {
+      fs.mkdirSync(require("node:path").dirname(file), { recursive: true });
+      fs.writeFileSync(file + ".tmp", text);
+      fs.renameSync(file + ".tmp", file);
+    },
+  };
+}
 binding.setDispatch(json => {
   const event = JSON.parse(json);
   for (const listener of listeners) {
@@ -194,9 +216,11 @@ void* cq_node_new(const cq_host* host) {
 const char* cq_node_error() { return process_error.c_str(); }
 
 /// Runs the app at `entry` (a CommonJS file) on this thread until
-/// `cq_node_stop`. Returns 0, or 1 with `error` filled in.
-int cq_node_run(void* handle, const char* entry, char* error, size_t error_len) {
+/// `cq_node_stop`, keeping localStorage in `storage` (none if null).
+/// Returns 0, or 1 with `error` filled in.
+int cq_node_run(void* handle, const char* entry, const char* storage, char* error, size_t error_len) {
   Runtime* rt = static_cast<Runtime*>(handle);
+  rt->storage = storage ? storage : "";
   std::vector<std::string> errors;
   std::vector<std::string> args = {"chouquette", entry};
   auto setup = node::CommonEnvironmentSetup::Create(platform.get(), &errors, args, std::vector<std::string>{});

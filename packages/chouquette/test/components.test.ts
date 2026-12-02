@@ -15,10 +15,10 @@ test("JSX types from a manifest: enums, booleans, required attrs, events", () =>
   expect(dts).toContain("/** How far along something is. */");
 });
 
-test("the gpui-kit types shipped are generated from the shipped manifest", () => {
+test.each(["gpui-kit", "gpui-bootstrap"])("the %s types shipped are generated from the shipped manifest", set => {
   const dir = join(import.meta.dirname, "..");
-  const manifest = JSON.parse(readFileSync(join(dir, "components/gpui-kit.json"), "utf8"));
-  expect(readFileSync(join(dir, "src/components/gpui-kit.d.ts"), "utf8")).toBe(componentTypes([manifest]));
+  const manifest = JSON.parse(readFileSync(join(dir, `components/${set}.json`), "utf8"));
+  expect(readFileSync(join(dir, `src/components/${set}.d.ts`), "utf8")).toBe(componentTypes([manifest]));
 });
 
 test("hashes by set name", () => {
