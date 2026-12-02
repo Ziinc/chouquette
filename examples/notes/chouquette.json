@@ -1,0 +1,6 @@
+{
+  "entry": "src/app.tsx",
+  "runtime": "quickjs",
+  "identifier": "com.example.notes",
+  "window": { "title": "Notes", "width": 720, "height": 480 }
+}

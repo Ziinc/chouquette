@@ -1,4 +1,4 @@
-import { createRoot } from "react-dom/client"; // aliased to @chouquette/react-dom
+import { render } from "chouquette";
 import { Gallery } from "./gallery";
 
 const theme = {
@@ -7,4 +7,4 @@ const theme = {
   border: { light: "#e5e5e5", dark: "#404040" },
 };
 
-createRoot({ window: 0, theme }).render(<Gallery />);
+render(<Gallery />, { theme });

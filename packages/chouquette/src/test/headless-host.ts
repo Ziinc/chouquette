@@ -12,6 +12,20 @@ type Message = {
   rows?: { id: string; start: number; rows: Node[] };
 };
 
+/** Calls that change nothing a test reads back but the log: they answer null. */
+const QUIET = new Set([
+  "dialog.message",
+  "notification.send",
+  "tray.set",
+  "tray.remove",
+  "shortcut.register",
+  "shortcut.unregister",
+  "haptics.vibrate",
+  "haptics.impact",
+  "haptics.notification",
+  "haptics.selection",
+]);
+
 export type HeadlessWindow = { title?: string; width?: number; height?: number; x?: number; y?: number };
 
 export class HeadlessHost implements Transport {
@@ -29,6 +43,16 @@ export class HeadlessHost implements Transport {
   opened: string[] = [];
   exitCode: number | null = null;
   cliMatches: unknown = null;
+  /** Every platform call the app made, in order. */
+  calls: { call: string; args: Record<string, unknown> }[] = [];
+  /** What calls that ask the user or the OS answer: set one to script a test. */
+  answers: Record<string, unknown> = {
+    "dialog.confirm": true,
+    "dialog.open": null,
+    "dialog.save": null,
+    "notification.permission": "granted",
+    "notification.request_permission": "granted",
+  };
   private listeners: ((event: HostEvent) => void)[] = [];
 
   send(window: number, json: string) {
@@ -81,6 +105,7 @@ export class HeadlessHost implements Transport {
     const { call, ref, args } = JSON.parse(json) as { call: string; ref: number; args: Record<string, any> };
     let result: unknown = null;
     let error: string | undefined;
+    this.calls.push({ call, args });
     switch (call) {
       case "clipboard.read":
         result = this.clipboard;
@@ -123,7 +148,8 @@ export class HeadlessHost implements Transport {
         else error = "cli.matches: the app declares no cli";
         break;
       default:
-        error = `${call}: no platform call \`${call}\``;
+        if (call in this.answers) result = this.answers[call];
+        else if (!QUIET.has(call)) error = `${call}: no platform call \`${call}\``;
     }
     // The native host answers from its UI thread, after the call returns.
     queueMicrotask(() => this.dispatch({ type: "reply", ref, result, ...(error && { error }) }));

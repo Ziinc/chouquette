@@ -32,6 +32,7 @@ export function textOf(node: Node): string {
 
 const implicitRoles: Record<string, string> = {
   button: "button", textarea: "textbox", img: "img", ul: "list", ol: "list", li: "listitem", list: "list", form: "form",
+  "bs-button": "button", "bs-close-button": "button", "bs-heading": "heading", "bs-alert": "alert", "bs-progress": "progressbar",
   nav: "navigation", h1: "heading", h2: "heading", h3: "heading", h4: "heading", h5: "heading", h6: "heading",
 };
 

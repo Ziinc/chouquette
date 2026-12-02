@@ -1,0 +1,5 @@
+{
+  "entry": "src/app.tsx",
+  "identifier": "{{identifier}}",
+  "window": { "title": "{{title}}", "width": 400, "height": 300 }
+}

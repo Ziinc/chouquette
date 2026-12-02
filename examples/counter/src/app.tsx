@@ -1,4 +1,4 @@
-import { createRoot } from "react-dom/client"; // aliased to @chouquette/react-dom
+import { render } from "chouquette";
 import { Counter } from "./counter";
 
 const theme = {
@@ -7,4 +7,4 @@ const theme = {
   "primary-foreground": "#ffffff",
 };
 
-createRoot({ window: 0, theme }).render(<Counter />);
+render(<Counter />, { theme });

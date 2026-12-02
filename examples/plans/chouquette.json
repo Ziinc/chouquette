@@ -1,0 +1,7 @@
+{
+  "entry": "src/app.tsx",
+  "runtime": "quickjs",
+  "identifier": "com.example.plans",
+  "components": ["gpui-kit", "gpui-bootstrap"],
+  "window": { "title": "Plans", "width": 820, "height": 560 }
+}

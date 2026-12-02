@@ -3,6 +3,9 @@
 # Increment where the host logged it (with idb) and waits for the count.
 #
 #   scripts/ios-smoke.sh <path/to/app> <bundle id> [OUT_DIR]
+#
+# With UNTIL=frame, any app: its first frame, with no error from chouquette,
+# then a screenshot.
 set -euo pipefail
 
 app=${1:?usage: ios-smoke.sh <path/to/app> <bundle id> [out]}
@@ -44,6 +47,18 @@ wait_for() {
 }
 
 wait_for 'levain: first frame' 120
+if [ "${UNTIL:-}" = frame ]; then
+  sleep 5
+  sync_log
+  xcrun simctl io "$device" screenshot "$out/frame.png" >/dev/null
+  # Style warnings aside, a line from chouquette is an error; so is a panic,
+  # and an app no longer running.
+  if grep -E 'chouquette: |Uncaught|panicked at' "$log" | grep -v 'chouquette: style '; then fail "errors after the first frame"; fi
+  # A simulator's apps are processes of this Mac's.
+  pgrep -x "$exe" >/dev/null || fail "$bundle is no longer running"
+  echo "PASS: $bundle renders on iOS"
+  exit 0
+fi
 wait_for 'counter: count=0' 60
 wait_for 'levain: bounds Increment [0-9]+ [0-9]+' 60
 at=$(grep -Eo 'levain: bounds Increment [0-9]+ [0-9]+' "$log" | tail -1 | cut -d' ' -f4-)

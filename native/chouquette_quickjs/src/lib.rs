@@ -18,19 +18,26 @@ pub struct QuickJs;
 
 impl Runtime for QuickJs {
     fn locate(&self, paths: &AppPaths) -> Result<App, String> {
+        if let Some(data) = &paths.data {
+            let _ = DATA.set(data.clone());
+        }
         locate_in(&candidates(paths)?)
     }
 
     fn start(&self, app: App, api: &'static levain::levain_abi::HostApi) -> Result<(), String> {
         let code = Code::read(&app.root)?;
         let dev = std::env::var_os("CHOUQUETTE_DEV").is_some();
+        let storage = storage_path(&app.root, DATA.get().map(PathBuf::as_path));
         std::thread::Builder::new()
             .name("chouquette-js".into())
             .spawn(move || {
                 let result = if dev {
-                    run_dev(api, &app.root)
+                    run_dev(api, &app.root, storage)
                 } else {
-                    Engine::new(api).and_then(|mut engine| engine.run(&code))
+                    Engine::new(api).and_then(|mut engine| {
+                        engine.set_storage(storage);
+                        engine.run(&code)
+                    })
                 };
                 if let Err(error) = result {
                     levain::log_line(&format!("chouquette: {error}"));
@@ -43,10 +50,15 @@ impl Runtime for QuickJs {
 
 /// `chouquette dev`: runs the app and, whenever its `app.js` changes, runs
 /// the new one in a fresh context, which renders its windows afresh.
-fn run_dev(api: &'static levain::levain_abi::HostApi, root: &Path) -> Result<(), String> {
+fn run_dev(
+    api: &'static levain::levain_abi::HostApi,
+    root: &Path,
+    storage: Option<PathBuf>,
+) -> Result<(), String> {
     let mut watch = Watch::new(&root.join("app.js"));
     loop {
         let mut engine = Engine::new(api)?;
+        engine.set_storage(storage.clone());
         if let Err(error) = Code::read(root).and_then(|code| engine.load(&code)) {
             levain::log_line(&format!("chouquette: {error}"));
         }
@@ -55,6 +67,22 @@ fn run_dev(api: &'static levain::levain_abi::HostApi, root: &Path) -> Result<(),
             engine.turn(Some(std::time::Duration::from_millis(250)));
         }
     }
+}
+
+/// The phone's data folder, from `locate`.
+static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where `localStorage` is kept: in the phone's data folder, or the OS's
+/// data folder under the app's `identifier` (none without one).
+fn storage_path(root: &Path, data: Option<&Path>) -> Option<PathBuf> {
+    const FILE: &str = "localStorage.json";
+    if let Some(data) = data {
+        return Some(data.join(FILE));
+    }
+    let json = std::fs::read(root.join("app.json")).ok()?;
+    let app: serde_json::Value = serde_json::from_slice(&json).ok()?;
+    let id = app.get("identifier")?.as_str()?;
+    Some(dirs::data_dir()?.join(id).join(FILE))
 }
 
 /// Whether a file changed since last asked, by its modification time.
@@ -215,6 +243,28 @@ mod tests {
         host.send(levain::events::resync(0));
         assert!(second.turn(Some(std::time::Duration::ZERO)));
         assert_eq!(host.take(), [(0, "second".into())]);
+    }
+
+    #[test]
+    fn local_storage_lives_in_the_apps_data_folder() {
+        let app = tempfile::tempdir().unwrap();
+        // A phone's, from levain.
+        let data = Path::new("/data/user/0/com.example.counter");
+        assert_eq!(
+            storage_path(app.path(), Some(data)),
+            Some(data.join("localStorage.json"))
+        );
+        // A desktop's: the OS's data folder, under the app's identifier.
+        assert_eq!(storage_path(app.path(), None), None);
+        std::fs::write(
+            app.path().join("app.json"),
+            r#"{"name": "counter", "identifier": "com.example.counter"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            storage_path(app.path(), None),
+            dirs::data_dir().map(|d| d.join("com.example.counter/localStorage.json"))
+        );
     }
 
     #[test]

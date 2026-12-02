@@ -8,6 +8,7 @@ publish = false
 description = "Runs chouquette apps on embedded Node (libnode) inside levain's host"
 
 [dependencies]
+dirs = "6"
 levain = { workspace = true }
 serde_json = "1"
 

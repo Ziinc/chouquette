@@ -1,0 +1,10 @@
+{
+  "name": "create-chouquette",
+  "version": "0.0.0",
+  "description": "npm create chouquette: a new chouquette app",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "create-chouquette": "./bin/create-chouquette.mjs" },
+  "files": ["bin", "create.mjs", "template"],
+  "engines": { "node": ">=22" }
+}

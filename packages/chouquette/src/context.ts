@@ -12,6 +12,8 @@ export type RootApi = {
   appearance(): Appearance;
   subscribeAppearance(listener: () => void): () => void;
   rows(id: string): RowsContainer;
+  /** Runs `fn` (a state update) and renders its result at once, as an event's handler does. */
+  discrete(fn: () => void): void;
 };
 
 export const RootContext = createContext<RootApi | null>(null);

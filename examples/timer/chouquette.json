@@ -1,0 +1,6 @@
+{
+  "entry": "src/app.tsx",
+  "runtime": "quickjs",
+  "identifier": "com.example.timer",
+  "window": { "title": "Focus", "width": 360, "height": 420 }
+}

@@ -2,7 +2,7 @@
 // Baguette.Test drives a view.
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
-import { List, useKeymap, clipboard } from "../src";
+import { List, useKeymap, clipboard, dialog, notification, tray } from "../src";
 import { render, screen, user, within } from "../src/test";
 
 describe("queries", () => {
@@ -149,5 +149,50 @@ describe("user actions", () => {
     expect(host.clipboard).toBe("hi");
     await user.click(screen.getByRole("button", { name: "Paste" }));
     expect(screen.getByText("Pasted: hi")).toBeVisible();
+  });
+
+  test("calls with nothing to keep are logged, and dialogs answer what the test sets", async () => {
+    function Ask() {
+      const [answer, setAnswer] = useState("none");
+      async function ask() {
+        await notification.send("Hi", { body: "there" });
+        await tray.set({ tooltip: "Ask" });
+        setAnswer(String(await dialog.confirm("Sure?")));
+      }
+      return (
+        <div>
+          <button onClick={ask}>Ask</button>
+          <p>Answer: {answer}</p>
+        </div>
+      );
+    }
+    const { host } = render(<Ask />);
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByText("Answer: true")).toBeVisible();
+    expect(host.calls).toEqual([
+      { call: "notification.send", args: { title: "Hi", body: "there" } },
+      { call: "tray.set", args: { tooltip: "Ask" } },
+      { call: "dialog.confirm", args: { message: "Sure?" } },
+    ]);
+    host.answers["dialog.confirm"] = false;
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByText("Answer: false")).toBeVisible();
+  });
+
+  test("gpui-bootstrap's tags have their roles", () => {
+    render(
+      <div>
+        <bs-heading level={2}>Plan</bs-heading>
+        <bs-button>Save</bs-button>
+        <bs-close-button aria-label="Dismiss" />
+        <bs-alert>Saved</bs-alert>
+        <bs-progress aria-label="Upload" value={40} />
+      </div>,
+    );
+    expect(screen.getByRole("heading", { name: "Plan" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeDefined();
+    expect(screen.getByRole("alert", { name: "Saved" })).toBeVisible();
+    expect(screen.getByRole("progressbar", { name: "Upload" })).toBeDefined();
   });
 });
