@@ -16,7 +16,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   # levain-pack, at the levain revision native/Cargo.toml pins.
-  LEVAIN_REV: 8b128a5ff6f3b061614c55ce6d8ca951b2b1e1e1
+  LEVAIN_REV: 5a182fc0827fd5d0d17b58225e64601182503e67
 
 jobs:
   desktop:
