@@ -135,9 +135,16 @@ jobs:
           scripts/fetch-libnode-mobile.sh android "$RUNNER_TEMP/libnode"
           echo "CHOUQUETTE_LIBNODE=$RUNNER_TEMP/libnode" >> "$GITHUB_ENV"
       - run: npm ci
+      # Gradle fetches Kotlin from Maven Central, which rate-limits runners
+      # (429): try again, keeping what it already fetched.
       - name: Build the starter's APK
         working-directory: examples/next-starter
-        run: npx chouquette build --target android-x86_64 --out "$RUNNER_TEMP/android"
+        run: |
+          for attempt in 1 2 3; do
+            npx chouquette build --target android-x86_64 --out "$RUNNER_TEMP/android" && exit 0
+            [ "$attempt" = 3 ] || { echo "::warning::build failed, retrying in $((attempt * 60))s"; sleep $((attempt * 60)); }
+          done
+          exit 1
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
