@@ -19,6 +19,7 @@ unsafe extern "C" {
     fn cq_node_run(
         handle: *mut c_void,
         entry: *const c_char,
+        storage: *const c_char,
         error: *mut c_char,
         len: usize,
     ) -> i32;
@@ -67,13 +68,23 @@ impl Node {
         Ok(node)
     }
 
-    /// Runs the CommonJS app at `entry` on this thread until [`Node::stop`].
-    pub fn run(&self, entry: &Path) -> Result<(), String> {
-        let entry = CString::new(entry.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    /// Runs the CommonJS app at `entry` on this thread until [`Node::stop`],
+    /// keeping `localStorage` in `storage`.
+    pub fn run(&self, entry: &Path, storage: Option<&Path>) -> Result<(), String> {
+        let c = |p: &Path| CString::new(p.to_string_lossy().as_bytes()).map_err(|e| e.to_string());
+        let entry = c(entry)?;
+        let storage = storage.map(c).transpose()?;
         let mut error = vec![0 as c_char; 4096];
-        // SAFETY: `error` is writable for its length.
-        let code =
-            unsafe { cq_node_run(self.handle, entry.as_ptr(), error.as_mut_ptr(), error.len()) };
+        // SAFETY: the strings outlive the call; `error` is writable for its length.
+        let code = unsafe {
+            cq_node_run(
+                self.handle,
+                entry.as_ptr(),
+                storage.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()),
+                error.as_mut_ptr(),
+                error.len(),
+            )
+        };
         if code == 0 {
             return Ok(());
         }

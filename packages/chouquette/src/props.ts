@@ -90,6 +90,8 @@ export function toAttrs(type: string, props: Record<string, unknown>, handlerId:
     else if (typeof value === "string" || typeof value === "number") attrs[renames[key] ?? key] = String(value);
     else if (value === true) attrs[renames[key] ?? key] = "";
   }
+  // A link opens when clicked, onClick or not (see root.ts).
+  if (type === "a" && typeof props.href === "string" && !attrs["phx-click"]) attrs["phx-click"] = handlerId;
   return attrs;
 }
 

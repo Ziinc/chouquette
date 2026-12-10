@@ -4,7 +4,7 @@ import { type Binding, type RootApi, RootContext } from "./context";
 import { syntheticEvent } from "./events";
 import { getHost, type Transport } from "./host";
 import { type RootContainer, type RowsContainer, getPriority, reconciler, rootNode as wireRoot, serialize, setPriority } from "./host-config";
-import type { Appearance } from "./platform";
+import { type Appearance, callOn } from "./platform";
 import { handlersFor } from "./props";
 import type { HostEvent, Node } from "./wire";
 
@@ -28,6 +28,17 @@ function checkComponents(transport: Transport) {
     console.error("chouquette: the host's native component sets differ from the app's; rebuild against this host");
 }
 
+/**
+ * Renders an app: `render(<App />)` draws it in the app's first window;
+ * `theme` defines its colour tokens. `createRoot` is for other windows.
+ */
+export function render(ui: ReactNode, { window = 0, theme }: { window?: number; theme?: Theme } = {}): Root {
+  const root = createRoot({ window, theme });
+  root.render(ui);
+  return root;
+}
+
+/** A root in `window`: what `render` uses, for apps with several windows. */
 export function createRoot({ window, theme }: RootOptions, transport: Transport = getHost()): Root {
   checkComponents(transport);
   let sent = false;
@@ -87,6 +98,7 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
       if (!rows) lists.set(id, (rows = { kind: "rows", id, start: 0, children: [], root: container }));
       return rows;
     },
+    discrete: fn => discrete(fn),
   };
 
   let flushing = 0;
@@ -96,8 +108,22 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
     if (flushing) errors.push(error);
     else console.error("chouquette: uncaught error in a render:", error);
   };
+  // In development an uncaught error also shows on screen, where React has
+  // just emptied the window: after this commit, or this flush if in one.
+  let crash: unknown;
+  const onUncaught = (error: unknown) => {
+    onError(error);
+    if (process.env.NODE_ENV === "production") return;
+    crash = error;
+    if (!flushing) queueMicrotask(showCrash);
+  };
+  const showCrash = () => {
+    if (crash === undefined) return;
+    send({ root: errorNode(crash) });
+    crash = undefined;
+  };
   const fiberRoot = reconciler.createContainer(
-    container, ConcurrentRoot, null, false, null, "", onError, onError, onError, () => {}, null,
+    container, ConcurrentRoot, null, false, null, "", onUncaught, onError, onError, () => {}, null,
   );
 
   const flush = (fn: () => void) => {
@@ -110,6 +136,7 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
     }
     // A binding added or removed without a commit, or a theme change.
     if (sent && (full || JSON.stringify(keymap()) !== keymapSent)) frame();
+    showCrash();
     if (errors.length) throw errors.splice(0)[0];
   };
 
@@ -148,19 +175,61 @@ export function createRoot({ window, theme }: RootOptions, transport: Transport 
     const inst = event.event ? container.handlers.get(event.event) : undefined;
     if (!inst) return;
     const calls = handlersFor(inst.type, event.type, inst.props).filter(([prop]) => typeof inst.props[prop] === "function");
-    if (calls.length)
-      discrete(() => {
-        for (const [prop, type] of calls) {
-          const handler = inst.props[prop] as (e: unknown) => void;
-          if (type === "rows") handler(event);
-          else if (type === "action") handler(syntheticEvent("submit", event).formData);
-          else handler(syntheticEvent(type, event));
+    const link = inst.type === "a" && event.type === "click" && typeof inst.props.href === "string";
+    if (!calls.length && !link) return;
+    discrete(() => {
+      let prevented = false;
+      for (const [prop, type] of calls) {
+        const handler = inst.props[prop] as (e: unknown) => void;
+        if (type === "rows") handler(event);
+        else if (type === "action") handler(syntheticEvent("submit", event, inst).formData);
+        else {
+          const e = syntheticEvent(type, event, inst);
+          handler(e);
+          prevented ||= e.defaultPrevented;
         }
-      });
+      }
+      if (link && !prevented) follow(inst.props.href as string);
+    });
   });
+
+  /**
+   * A link's default action: a URL with a scheme (https:, mailto:) opens in
+   * the system's app for it; an app path goes to Next's router, where the
+   * app has one.
+   */
+  function follow(href: string) {
+    if (/^[a-z][a-z\d+.-]*:/i.test(href)) {
+      void callOn(transport, "app.open_url", { url: href }).catch(error => console.error("chouquette: opening", href, error));
+      return;
+    }
+    (globalThis as { next?: { router?: { push(href: string): void } } }).next?.router?.push(href);
+  }
 
   const render = (children: ReactNode) =>
     flush(() => reconciler.updateContainerSync(createElement(RootContext.Provider, { value: api }, children), fiberRoot, null, null));
 
   return { render, unmount: () => flush(() => reconciler.updateContainerSync(null, fiberRoot, null, null)) };
+}
+
+/**
+ * React Native's red box, as a window's tree: the error, the top of its
+ * stack, and how to carry on.
+ */
+function errorNode(error: unknown): Node {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  // V8's stack starts with the message; QuickJS's with the first frame.
+  const stack = error instanceof Error && error.stack
+    ? error.stack.split("\n").map(l => l.trim()).filter(l => l.startsWith("at ")).slice(0, 12)
+    : [];
+  const line = (text: string, cls: string): Node => ({ t: "text", a: { class: cls }, c: [text] });
+  return {
+    t: "div",
+    a: { class: "size-full flex-col gap-2 p-6 overflow-y-auto bg-[#b91c1c] text-[#ffffff]", role: "alert" },
+    c: [
+      line(message, "text-lg font-bold"),
+      ...stack.map(l => line(l, "text-xs")),
+      line("Fix the error and save: chouquette dev reloads the app.", "text-sm pt-4"),
+    ],
+  };
 }

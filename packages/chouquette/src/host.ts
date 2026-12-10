@@ -16,6 +16,8 @@ export type Transport = {
    * ignores renders.
    */
   checkComponents?(json: string): boolean;
+  /** localStorage's file, which the runtime keeps in the app's data folder (`storage.ts`). */
+  storage?: import("./storage").Backing;
 };
 
 let current: Transport | undefined;

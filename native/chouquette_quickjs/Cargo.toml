@@ -16,6 +16,7 @@ serde_json = "1"
 # fetch: HTTP on a worker thread, answered through the JS thread's event loop.
 ureq = "3"
 url = "2"
+dirs = "6"
 
 [dev-dependencies]
 tempfile = "3"

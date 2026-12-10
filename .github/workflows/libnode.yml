@@ -34,6 +34,11 @@ jobs:
           python-version: "3.12"
       - uses: ilammy/msvc-dev-cmd@v1
         if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      # Node 26 links Rust (Temporal), whose std now waits on addresses: the
+      # linker reads synchronization.lib from LINK, which Node's build omits.
+      - name: synchronization.lib for Rust's std
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        run: echo "LINK=synchronization.lib" >> "$GITHUB_ENV"
       - name: Build libnode
         if: steps.cache.outputs.cache-hit != 'true'
         run: scripts/build-libnode.sh "$NODE_VERSION" "$RUNNER_TEMP/libnode" "$RUNNER_TEMP/libnode-build"

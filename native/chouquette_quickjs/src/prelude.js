@@ -13,6 +13,8 @@
     onEvent: listener => void listeners.push(listener),
     call: json => call(json),
     checkComponents: json => checkComponents(json),
+    // localStorage's file, in the app's data folder (chouquette's storage.ts).
+    storage: { load: () => g.__chouquette_storage_load() ?? null, save: g.__chouquette_storage_save },
   };
 
   const report = error => log(error && error.stack ? `${error}\n${error.stack}` : String(error));

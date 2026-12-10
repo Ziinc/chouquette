@@ -12,8 +12,10 @@ test("builds an app into app.js and levain's app.json", async () => {
   const out = mkdtempSync(join(tmpdir(), "chouquette-"));
   await build({ dir: counter, out });
 
+  // The identifier names the app's data folder (localStorage) on desktop.
   expect(JSON.parse(readFileSync(join(out, "app.json"), "utf8"))).toEqual({
     name: "counter",
+    identifier: "com.example.counter",
     window: { title: "Counter", width: 360, height: 240 },
   });
 
