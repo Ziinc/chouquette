@@ -11,6 +11,8 @@
     "./dom": "./src/dom.ts",
     "./next": "./next/config.mjs",
     "./next/run": "./next/run.cjs",
+    "./start/vite": "./start/vite.mjs",
+    "./start/run": "./start/run.cjs",
     "./cli/*": "./cli/*"
   },
   "dependencies": {
@@ -45,6 +47,7 @@
     "cli",
     "components",
     "next",
+    "start",
     "src"
   ]
 }

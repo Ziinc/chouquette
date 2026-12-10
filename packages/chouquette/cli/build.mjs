@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import * as esbuild from "esbuild";
 import { hashes } from "./components.mjs";
 import { buildNext, isNextApp } from "./next.mjs";
+import { buildStart, isStartApp } from "./start.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -19,6 +20,7 @@ const require = createRequire(import.meta.url);
  */
 export async function build({ dir, out = join(dir, "dist"), minify = false, host, watch = false }) {
   if (isNextApp(dir)) return buildNext({ dir, out });
+  if (isStartApp(dir)) return buildStart({ dir, out });
   const config = JSON.parse(readFileSync(join(dir, "chouquette.json"), "utf8"));
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   mkdirSync(out, { recursive: true });

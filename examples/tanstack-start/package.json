@@ -1,0 +1,25 @@
+{
+  "name": "tanstack-start",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "chouquette build",
+    "test": "vitest",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-start": "1.170.1",
+    "chouquette": "0.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@types/react": "^19",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "^5",
+    "vite": "8.4.2"
+  }
+}

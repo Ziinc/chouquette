@@ -1,0 +1,9 @@
+{
+  "runtime": "node",
+  "identifier": "com.example.tanstackstart",
+  "window": {
+    "title": "TanStack Start",
+    "width": 640,
+    "height": 480
+  }
+}
