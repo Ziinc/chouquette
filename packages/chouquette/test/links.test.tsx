@@ -42,6 +42,17 @@ test("onClick sees the anchor as currentTarget, as next/link reads it", () => {
   expect(seen).toHaveBeenCalledWith("A", "_self", false, null);
 });
 
+test("a click is the primary button's, with no modifier keys, as routers check", () => {
+  const seen = vi.fn();
+  const { click } = mount(
+    <a href="/about" onClick={e => seen(e.button, e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)}>
+      About
+    </a>,
+  );
+  click();
+  expect(seen).toHaveBeenCalledWith(0, false);
+});
+
 test("a prevented click opens nothing", () => {
   const { click, calls } = mount(
     <a href="https://vercel.com" onClick={e => { e.preventDefault(); expect(e.defaultPrevented).toBe(true); }}>

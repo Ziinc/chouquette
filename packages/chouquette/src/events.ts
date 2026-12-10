@@ -49,6 +49,7 @@ export type HostSyntheticEvent = {
   shiftKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
+  button?: number;
   path?: string;
   dx?: number;
   dy?: number;
@@ -77,7 +78,10 @@ export function syntheticEvent(type: string, event: Raw, element: { type: string
     },
     stopPropagation() {},
   };
-  if (type === "change" && event.type === "click") {
+  if (type === "click") {
+    // The primary button, no modifiers: what routers check before handling a link.
+    Object.assign(e, { button: 0, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false });
+  } else if (type === "change" && event.type === "click") {
     target.checked = Boolean(values.checked);
   } else if (type === "change") {
     const name = String(values._target ?? "value");

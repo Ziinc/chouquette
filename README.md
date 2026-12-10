@@ -58,6 +58,10 @@ npm test        # its headless tests
 
 Wrap `next.config` in `withChouquette` from `chouquette/next`, then `chouquette build`. The app runs on embedded Node with no HTTP port: the App Router, server components, route handlers and server actions run in process, and `react-dom` becomes `@chouquette/react-dom`. Styling is Tailwind only: CSS files, CSS modules and DOM-heavy libraries don't draw.
 
+## TanStack Start
+
+A Start app (one depending on `@tanstack/react-start`) builds with `chouquette build` as it is: chouquette adds its Vite plugin (`chouquette/start/vite`), which renders the client through `@chouquette/react-dom` and bundles the server with its dependencies. The app runs on embedded Node with no HTTP port: routes, loaders and server functions run in process. Styling is Tailwind only, as with Next.js.
+
 ## Status
 
 Pre-release. Not yet: images, touch gestures and safe areas on phones. MIT licensed.

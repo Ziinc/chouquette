@@ -85,7 +85,7 @@ jobs:
           CI: "1"
           VK_ICD_FILENAMES: ${{ runner.os == 'Linux' && '/usr/share/vulkan/icd.d/lvp_icd.json' || '' }}
         run: |
-          for example in next-starter next-nav; do
+          for example in next-starter next-nav tanstack-start; do
             echo "::group::$example"
             (cd "examples/$example" && npm run build &&
               if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npx playwright test --trace off
